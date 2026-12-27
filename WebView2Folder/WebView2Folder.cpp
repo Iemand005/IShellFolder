@@ -91,6 +91,8 @@ class WebView2View : public IShellView, public IFolderView {
                                 ICoreWebView2* wv = nullptr;
                                 m_controller->get_CoreWebView2(&wv);
                                 m_webview = wv;
+                                RECT rc2; GetClientRect(m_hwnd, &rc2);
+                                Log(L"controller hwnd client=" + std::to_wstring(rc2.right) + L"x" + std::to_wstring(rc2.bottom));
                                 m_controller->put_IsVisible(TRUE);
                                 ICoreWebView2Settings* settings = nullptr;
                                 if (m_webview && SUCCEEDED(m_webview->get_Settings(&settings)) && settings) {
@@ -114,6 +116,7 @@ class WebView2View : public IShellView, public IFolderView {
         if (m_controller) {
             RECT rc = {0, 0, w, h};
             m_controller->put_Bounds(rc);
+            m_controller->put_IsVisible(TRUE);
         }
     }
     void ResizeView() {
@@ -221,7 +224,7 @@ public:
 
         m_browser = browser;
         m_browser->AddRef();
-        Log(L"CreateViewWindow");
+        Log(L"CreateViewWindow rc=" + std::to_wstring(rc->left) + L"," + std::to_wstring(rc->top) + L"," + std::to_wstring(rc->right) + L"," + std::to_wstring(rc->bottom));
         m_hwnd = CreateWindowExW(0, WNDCLASS_NAME, L"",
             WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
             rc->left, rc->top, rc->right - rc->left, rc->bottom - rc->top,
