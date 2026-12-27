@@ -12,7 +12,7 @@
 #endif
 
 static const WCHAR* TITLE = L"Shell View Manager";
-enum { ID_INSTALL = 100, ID_UNINSTALL, ID_ENABLE, ID_DISABLE, ID_MODE, ID_FULL, ID_VIEW, ID_PANE = 200 };
+enum { ID_INSTALL = 100, ID_UNINSTALL, ID_ENABLE, ID_DISABLE, ID_MODE, ID_FULL, ID_VIEW, ID_RESTART, ID_PANE = 200 };
 static HWND g_main, g_status, g_drop, g_view, g_mode, g_enable, g_full, g_panes[PANE_COUNT];
 static bool g_custom[PANE_COUNT];   // remembered Custom choices
 static HFONT g_font;
@@ -234,6 +234,21 @@ static std::wstring Apply(std::wstring folder) {
     return L"Enabled: " + folder;
 }
 
+static void RestartExplorer() {
+    STARTUPINFOW si = { sizeof(si) };
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+    PROCESS_INFORMATION pi = {};
+    WCHAR cmd[] = L"taskkill /F /IM explorer.exe";
+    if (CreateProcessW(nullptr, cmd, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+        WaitForSingleObject(pi.hProcess, 5000);
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+    }
+    Sleep(500);
+    ShellExecuteW(nullptr, L"open", L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
+}
+
 // ---------- UI ----------
 static void SyncPanes() {
     bool webview = IsWebView2View();
@@ -266,6 +281,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         ComboBox_AddString(g_view, L"Hello Folder");
         ComboBox_AddString(g_view, L"WebView2 Folder");
         ComboBox_SetCurSel(g_view, 0);
+        Make(L"BUTTON", L"Restart Explorer", WS_TABSTOP, 210, 44, 188, 28, ID_RESTART);
         g_drop = Make(L"STATIC", L"Drop folders here", SS_CENTER | SS_CENTERIMAGE | WS_BORDER, 16, 76, 382, 90, 0);
         g_enable = Make(L"BUTTON", L"Enable view", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 16, 178, 110, 22, ID_ENABLE);
         Make(L"BUTTON", L"Disable view", BS_AUTORADIOBUTTON, 136, 178, 110, 22, ID_DISABLE);
@@ -290,6 +306,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (id == ID_INSTALL && HIWORD(wp) == BN_CLICKED) RunElevated(L"/install");
         else if (id == ID_UNINSTALL && HIWORD(wp) == BN_CLICKED) RunElevated(L"/uninstall");
         else if (id == ID_VIEW && HIWORD(wp) == CBN_SELCHANGE) { SyncPanes(); UpdateStatus(); }
+        else if (id == ID_RESTART && HIWORD(wp) == BN_CLICKED) RestartExplorer();
         else if (id == ID_MODE && HIWORD(wp) == CBN_SELCHANGE) SyncPanes();
         else if (id == ID_FULL && HIWORD(wp) == BN_CLICKED) SyncPanes();
         else if (id >= ID_PANE && id < ID_PANE + PANE_COUNT)
