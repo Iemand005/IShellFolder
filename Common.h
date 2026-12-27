@@ -5,6 +5,16 @@
 
 #define CLSID_TEXT L"{7B1E4C2A-9D3F-4E8B-A6C1-5F0D2B8E9A47}"
 #define CLSID_KEY L"Software\\Classes\\CLSID\\" CLSID_TEXT
+
+// Control Panel page: full Explorer takeover that hosts the same Win32 view
+#define PANEL_CLSID_TEXT L"{DFAE6816-6649-4424-9FB6-12F4068B4F95}"
+#define PROVIDER_CLSID_TEXT L"{28D60528-EBFB-451F-8CFE-47A84121BA50}"
+#define PANEL_KEY L"Software\\Classes\\CLSID\\" PANEL_CLSID_TEXT
+#define PROVIDER_KEY L"Software\\Classes\\CLSID\\" PROVIDER_CLSID_TEXT
+#define PANEL_SUFFIX L"." PANEL_CLSID_TEXT
+#define PANEL_NAMESPACE_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ControlPanel\\NameSpace\\" PANEL_CLSID_TEXT
+#define APPROVED_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved"
+
 #define INI_SECTION L"HelloFolder"
 
 // desktop.ini:  [HelloFolder]  Mode=Full | Default | Custom

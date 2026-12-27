@@ -45,6 +45,23 @@ class HelloView : public IShellView, public IFolderView {
     }
 
 public:
+    static void RegisterClassOnce() {
+        WNDCLASSW wc = {};
+        wc.lpfnWndProc = WndProc;
+        wc.hInstance = g_inst;
+        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
+        wc.lpszClassName = WNDCLASS_NAME;
+        RegisterClassW(&wc);  // fails harmlessly if already registered
+    }
+    // Creates the same Win32 view window without an IShellView.
+    // HelloPanel.dll calls this through HelloFolderCreateViewWindow.
+    static HWND CreateStandalone(HWND parent) {
+        RegisterClassOnce();
+        return CreateWindowExW(0, WNDCLASS_NAME, L"",
+            WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+            0, 0, 0, 0, parent, nullptr, g_inst, nullptr);
+    }
     HelloView(IShellFolder* folder) : m_folder(folder) { m_folder->AddRef(); InterlockedIncrement(&g_objects); }
     virtual ~HelloView() { DestroyViewWindow(); m_folder->Release(); InterlockedDecrement(&g_objects); }
 
@@ -95,13 +112,7 @@ public:
         HRESULT hr = browser->GetWindow(&parent);
         if (FAILED(hr)) return hr;
 
-        WNDCLASSW wc = {};
-        wc.lpfnWndProc = WndProc;
-        wc.hInstance = g_inst;
-        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-        wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
-        wc.lpszClassName = WNDCLASS_NAME;
-        RegisterClassW(&wc);  // fails harmlessly if already registered
+        RegisterClassOnce();
 
         m_browser = browser;
         m_browser->AddRef();
@@ -133,6 +144,11 @@ public:
     IFACEMETHODIMP SelectItem(PCUITEMID_CHILD, SVSIF) { return E_NOTIMPL; }
     IFACEMETHODIMP GetItemObject(UINT, REFIID, void** ppv) { *ppv = nullptr; return E_NOINTERFACE; }
 };
+
+// Exported for HelloPanel.dll: the DirectUI page embeds this Win32 view window.
+extern "C" HWND WINAPI HelloFolderCreateViewWindow(HWND parent) {
+    return HelloView::CreateStandalone(parent);
+}
 
 // ---------------- The folder: has no items, just hands out the view ----------------
 class HelloFolder : public IShellFolder, public IPersistFolder2, public IExplorerPaneVisibility {

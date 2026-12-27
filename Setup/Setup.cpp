@@ -1,4 +1,4 @@
-// ShellViewManager.exe: drop a folder to enable/disable the view; install/uninstall the DLL.
+// ShellViewManager.exe: drop a folder to enable/disable the view; install/uninstall the DLLs.
 // Runs as a normal user (so drag and drop works) and elevates only for install/uninstall.
 #include <windows.h>
 #include <windowsx.h>
@@ -12,8 +12,8 @@
 #endif
 
 static const WCHAR* TITLE = L"Shell View Manager";
-enum { ID_INSTALL = 100, ID_UNINSTALL, ID_ENABLE, ID_DISABLE, ID_MODE, ID_PANE = 200 };
-static HWND g_main, g_status, g_drop, g_mode, g_enable, g_panes[PANE_COUNT];
+enum { ID_INSTALL = 100, ID_UNINSTALL, ID_ENABLE, ID_DISABLE, ID_MODE, ID_FULL, ID_PANE = 200 };
+static HWND g_main, g_status, g_drop, g_mode, g_enable, g_full, g_panes[PANE_COUNT];
 static bool g_custom[PANE_COUNT];   // remembered Custom choices
 static HFONT g_font;
 
@@ -24,12 +24,14 @@ static std::wstring InstallDir() {
     SHGetFolderPathW(nullptr, CSIDL_PROGRAM_FILES, nullptr, 0, pf);
     return std::wstring(pf) + L"\\HelloFolder";
 }
-static bool IsInstalled() {
+static bool RegKeyExists(HKEY root, PCWSTR key) {
     HKEY k;
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, CLSID_KEY, 0, KEY_READ | KEY_WOW64_64KEY, &k)) return false;
+    if (RegOpenKeyExW(root, key, 0, KEY_READ | KEY_WOW64_64KEY, &k)) return false;
     RegCloseKey(k);
     return true;
 }
+static bool IsInstalled() { return RegKeyExists(HKEY_LOCAL_MACHINE, CLSID_KEY); }
+static bool IsPanelInstalled() { return RegKeyExists(HKEY_LOCAL_MACHINE, PANEL_KEY); }
 static void UpdateStatus() {
     SetWindowTextW(g_status, IsInstalled() ? L"Extension: installed" : L"Extension: NOT installed");
 }
@@ -55,18 +57,34 @@ static bool DoInstall() {
     WCHAR self[MAX_PATH];
     GetModuleFileNameW(nullptr, self, MAX_PATH);
     PathRemoveFileSpecW(self);
-    std::wstring src = std::wstring(self) + L"\\HelloFolder.dll";
-    std::wstring dir = InstallDir(), dst = dir + L"\\HelloFolder.dll";
-    if (!PathFileExistsW(src.c_str())) return false;
+    std::wstring dir = InstallDir();
+    std::wstring srcFolder = std::wstring(self) + L"\\HelloFolder.dll";
+    std::wstring srcPanel = std::wstring(self) + L"\\HelloPanel.dll";
+    std::wstring dstFolder = dir + L"\\HelloFolder.dll";
+    std::wstring dstPanel = dir + L"\\HelloPanel.dll";
+    if (!PathFileExistsW(srcFolder.c_str()) || !PathFileExistsW(srcPanel.c_str())) return false;
     CreateDirectoryW(dir.c_str(), nullptr);
-    RetireDll(dst);
-    return CopyFileW(src.c_str(), dst.c_str(), FALSE) && CallDll(dst, "DllRegisterServer");
+    RetireDll(dstFolder);
+    RetireDll(dstPanel);
+    return CopyFileW(srcFolder.c_str(), dstFolder.c_str(), FALSE)
+        && CopyFileW(srcPanel.c_str(), dstPanel.c_str(), FALSE)
+        && CallDll(dstFolder, "DllRegisterServer")
+        && CallDll(dstPanel, "DllRegisterServer");
+}
+static bool DelTree(PCWSTR key) {
+    LSTATUS s = RegDeleteTreeW(HKEY_LOCAL_MACHINE, key);
+    return s == ERROR_SUCCESS || s == ERROR_FILE_NOT_FOUND;
 }
 static bool DoUninstall() {
-    LSTATUS s = RegDeleteTreeW(HKEY_LOCAL_MACHINE, CLSID_KEY);
-    if (s != ERROR_SUCCESS && s != ERROR_FILE_NOT_FOUND) return false;
+    bool ok = DelTree(CLSID_KEY) && DelTree(PANEL_KEY) && DelTree(PROVIDER_KEY) && DelTree(PANEL_NAMESPACE_KEY);
+    HKEY k;
+    if (!RegOpenKeyExW(HKEY_LOCAL_MACHINE, APPROVED_KEY, 0, KEY_SET_VALUE | KEY_WOW64_64KEY, &k)) {
+        RegDeleteValueW(k, PANEL_CLSID_TEXT);
+        RegCloseKey(k);
+    }
     RetireDll(InstallDir() + L"\\HelloFolder.dll");
-    return true;
+    RetireDll(InstallDir() + L"\\HelloPanel.dll");
+    return ok;
 }
 static void RunElevated(const WCHAR* arg) {
     // Remove any old per-user registration, which would override the new one
@@ -87,7 +105,7 @@ static void RunElevated(const WCHAR* arg) {
     CloseHandle(si.hProcess);
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     UpdateStatus();
-    if (code) Msg(L"That failed. For install, keep HelloFolder.dll next to this EXE.", MB_ICONERROR);
+    if (code) Msg(L"That failed. For install, keep HelloFolder.dll and HelloPanel.dll next to this EXE.", MB_ICONERROR);
     else Msg(L"Done. If Explorer already had the old DLL loaded, restart Explorer.");
 }
 
@@ -105,48 +123,106 @@ static bool IsProtected(const std::wstring& p) {
     }
     return false;
 }
-static std::wstring Apply(const std::wstring& folder) {
+static std::wstring TrimPath(std::wstring p) {
+    while (p.size() > 3 && (p.back() == L'\\' || p.back() == L'/')) p.pop_back();
+    return p;
+}
+static bool EndsWithNoCase(const std::wstring& s, const std::wstring& tail) {
+    if (s.size() < tail.size()) return false;
+    return _wcsicmp(s.c_str() + s.size() - tail.size(), tail.c_str()) == 0;
+}
+static void SplitPath(const std::wstring& p, std::wstring& parent, std::wstring& name) {
+    size_t pos = p.find_last_of(L"\\/");
+    if (pos == std::wstring::npos) { parent.clear(); name = p; }
+    else { parent = p.substr(0, pos); name = p.substr(pos + 1); }
+}
+static bool IsOurIni(const std::wstring& ini) {
+    WCHAR clsid[64];
+    GetPrivateProfileStringW(L".ShellClassInfo", L"CLSID", L"", clsid, 64, ini.c_str());
+    return !lstrcmpiW(clsid, CLSID_TEXT);
+}
+static std::wstring Apply(std::wstring folder) {
+    folder = TrimPath(folder);
     DWORD attrs = GetFileAttributesW(folder.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY)) return L"Not a folder: " + folder;
     if (IsProtected(folder)) return L"Protected folder, skipped: " + folder;
 
-    std::wstring ini = folder + L"\\desktop.ini";
-    bool exists = PathFileExistsW(ini.c_str()) != FALSE, ours = false;
-    if (exists) {
-        WCHAR clsid[64];
-        GetPrivateProfileStringW(L".ShellClassInfo", L"CLSID", L"", clsid, 64, ini.c_str());
-        ours = !lstrcmpiW(clsid, CLSID_TEXT);
-        if (!ours) return L"Has its own desktop.ini, left alone: " + folder;
+    // A folder whose name ends with our Control Panel CLSID is in Full Explorer mode.
+    std::wstring parent, name;
+    SplitPath(folder, parent, name);
+    const std::wstring suffix = PANEL_SUFFIX;
+    bool fullNow = EndsWithNoCase(name, suffix) && name.size() > suffix.size();
+    std::wstring base = fullNow ? parent + L"\\" + name.substr(0, name.size() - suffix.size()) : folder;
+    if (fullNow && IsProtected(base)) return L"Protected folder, skipped: " + base;
+
+    bool wantEnable = Button_GetCheck(g_enable) == BST_CHECKED;
+    bool wantFull = wantEnable && Button_GetCheck(g_full) == BST_CHECKED;
+
+    std::wstring ini = base + L"\\desktop.ini";
+    bool iniExists = PathFileExistsW(ini.c_str()) != FALSE;
+    bool ours = iniExists && IsOurIni(ini);
+    if (iniExists && !ours) return L"Has its own desktop.ini, left alone: " + base;
+
+    if (wantFull) {
+        if (!IsPanelInstalled()) return L"Install the extension first.";
+        if (iniExists) {
+            DWORD a = GetFileAttributesW(base.c_str());
+            SetFileAttributesW(ini.c_str(), FILE_ATTRIBUTE_NORMAL);
+            if (!DeleteFileW(ini.c_str())) return L"Could not delete desktop.ini: " + base;
+            SetFileAttributesW(base.c_str(), a & ~FILE_ATTRIBUTE_READONLY);
+        }
+        std::wstring target = base + PANEL_SUFFIX;
+        if (!fullNow) {
+            if (PathFileExistsW(target.c_str())) return L"Target already exists: " + target;
+            if (!MoveFileExW(base.c_str(), target.c_str(), 0)) return L"Could not rename folder: " + base;
+            SHChangeNotify(SHCNE_RENAMEFOLDER, SHCNF_PATHW, base.c_str(), target.c_str());
+        }
+        return L"Full Explorer: " + target;
     }
 
-    if (Button_GetCheck(g_enable) != BST_CHECKED) {
-        if (!ours) return L"Was not enabled: " + folder;
+    // Folder view or disabled: the folder uses its plain name.
+    if (fullNow) {
+        if (PathFileExistsW(base.c_str())) return L"Target already exists: " + base;
+        if (!MoveFileExW(folder.c_str(), base.c_str(), 0)) return L"Could not rename folder: " + folder;
+        SHChangeNotify(SHCNE_RENAMEFOLDER, SHCNF_PATHW, folder.c_str(), base.c_str());
+        folder = base;
+        iniExists = false;
+    }
+
+    if (!wantEnable) {
+        if (!iniExists) return L"Was not enabled: " + folder;
+        DWORD a = GetFileAttributesW(folder.c_str());
         SetFileAttributesW(ini.c_str(), FILE_ATTRIBUTE_NORMAL);
         if (!DeleteFileW(ini.c_str())) return L"Could not delete desktop.ini: " + folder;
-        SetFileAttributesW(folder.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
-    } else {
-        if (!IsInstalled()) return L"Install the extension first.";
-        if (exists) SetFileAttributesW(ini.c_str(), FILE_ATTRIBUTE_NORMAL);
-        const WCHAR* modes[] = { L"Full", L"Default", L"Custom" };
-        int m = ComboBox_GetCurSel(g_mode);
-        bool ok = WritePrivateProfileStringW(L".ShellClassInfo", L"CLSID", CLSID_TEXT, ini.c_str())
-               && WritePrivateProfileStringW(INI_SECTION, L"Mode", modes[m], ini.c_str());
-        if (ok && m == 2)
-            for (int i = 0; i < PANE_COUNT; i++)
-                WritePrivateProfileStringW(INI_SECTION, PANES[i].key, g_custom[i] ? L"1" : L"0", ini.c_str());
-        SetFileAttributesW(ini.c_str(), FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
-        if (!ok) return L"Could not write desktop.ini: " + folder;
-        SetFileAttributesW(folder.c_str(), attrs | FILE_ATTRIBUTE_READONLY);
+        SetFileAttributesW(folder.c_str(), a & ~FILE_ATTRIBUTE_READONLY);
+        SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW, folder.c_str(), nullptr);
+        return L"Disabled: " + folder;
     }
+
+    if (!IsInstalled()) return L"Install the extension first.";
+    DWORD a = GetFileAttributesW(folder.c_str());
+    if (iniExists) SetFileAttributesW(ini.c_str(), FILE_ATTRIBUTE_NORMAL);
+    const WCHAR* modes[] = { L"Full", L"Default", L"Custom" };
+    int m = ComboBox_GetCurSel(g_mode);
+    bool ok = WritePrivateProfileStringW(L".ShellClassInfo", L"CLSID", CLSID_TEXT, ini.c_str())
+           && WritePrivateProfileStringW(INI_SECTION, L"Mode", modes[m], ini.c_str());
+    if (ok && m == 2)
+        for (int i = 0; i < PANE_COUNT; i++)
+            WritePrivateProfileStringW(INI_SECTION, PANES[i].key, g_custom[i] ? L"1" : L"0", ini.c_str());
+    SetFileAttributesW(ini.c_str(), FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
+    if (!ok) return L"Could not write desktop.ini: " + folder;
+    SetFileAttributesW(folder.c_str(), a | FILE_ATTRIBUTE_READONLY);
     SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW, folder.c_str(), nullptr);
-    return (Button_GetCheck(g_enable) == BST_CHECKED ? L"Enabled: " : L"Disabled: ") + folder;
+    return L"Enabled: " + folder;
 }
 
 // ---------- UI ----------
 static void SyncPanes() {
+    bool full = Button_GetCheck(g_full) == BST_CHECKED;
+    EnableWindow(g_mode, !full);
     int m = ComboBox_GetCurSel(g_mode);
     for (int i = 0; i < PANE_COUNT; i++) {
-        EnableWindow(g_panes[i], m == 2);
+        EnableWindow(g_panes[i], !full && m == 2);
         Button_SetCheck(g_panes[i], (m == 1 || (m == 2 && g_custom[i])) ? BST_CHECKED : BST_UNCHECKED);
     }
 }
@@ -172,6 +248,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         g_mode = Make(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 60, 186, 130, 120, ID_MODE);
         for (const WCHAR* m : { L"Full", L"Default", L"Custom" }) ComboBox_AddString(g_mode, m);
         ComboBox_SetCurSel(g_mode, 0);
+        g_full = Make(L"BUTTON", L"Full Explorer takeover", BS_AUTOCHECKBOX | WS_TABSTOP, 210, 186, 190, 22, ID_FULL);
         Make(L"STATIC", L"Checked = show (editable in Custom mode)", 0, 16, 220, 380, 18, 0);
         for (int i = 0; i < PANE_COUNT; i++) {
             g_custom[i] = true;
@@ -187,6 +264,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (id == ID_INSTALL && HIWORD(wp) == BN_CLICKED) RunElevated(L"/install");
         else if (id == ID_UNINSTALL && HIWORD(wp) == BN_CLICKED) RunElevated(L"/uninstall");
         else if (id == ID_MODE && HIWORD(wp) == CBN_SELCHANGE) SyncPanes();
+        else if (id == ID_FULL && HIWORD(wp) == BN_CLICKED) SyncPanes();
         else if (id >= ID_PANE && id < ID_PANE + PANE_COUNT)
             g_custom[id - ID_PANE] = Button_GetCheck(g_panes[id - ID_PANE]) == BST_CHECKED;
         return 0;
