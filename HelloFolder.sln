@@ -6,6 +6,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "HelloPanel", "HelloPanel\He
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Setup", "Setup\Setup.vcxproj", "{B2222222-2222-4222-8222-222222222222}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "WebView2Folder", "WebView2Folder\WebView2Folder.vcxproj", "{D4444444-4444-4444-8444-444444444444}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Release|x64 = Release|x64
@@ -16,6 +18,8 @@ Global
 		{C3333333-3333-4333-8333-333333333333}.Release|x64.ActiveCfg = Release|x64
 		{C3333333-3333-4333-8333-333333333333}.Release|x64.Build.0 = Release|x64
 		{B2222222-2222-4222-8222-222222222222}.Release|x64.ActiveCfg = Release|x64
-		{B2222222-2222-4222-8222-222222222222}.Release|x64.Build.0 = Release|x64
-	EndGlobalSection
+				{B2222222-2222-4222-8222-222222222222}.Release|x64.Build.0 = Release|x64
+		{D4444444-4444-4444-8444-444444444444}.Release|x64.ActiveCfg = Release|x64
+		{D4444444-4444-4444-8444-444444444444}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
 EndGlobal
