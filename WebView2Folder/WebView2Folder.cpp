@@ -66,9 +66,10 @@ class WebView2View : public IShellView, public IFolderView {
     }
     void ShowError(const std::wstring& msg) {
         if (!m_hwnd) return;
+        RECT rc; GetClientRect(m_hwnd, &rc);
         HWND lbl = CreateWindowExW(0, L"STATIC", msg.c_str(),
             WS_CHILD | WS_VISIBLE | SS_CENTER | SS_CENTERIMAGE,
-            0, 0, 0, 0, m_hwnd, (HMENU)2, g_inst, nullptr);
+            rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top, m_hwnd, (HMENU)2, g_inst, nullptr);
         (void)lbl;
     }
     void InitWebView(HWND hwnd) {
