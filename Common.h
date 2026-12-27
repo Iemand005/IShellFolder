@@ -15,6 +15,10 @@
 #define PANEL_NAMESPACE_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ControlPanel\\NameSpace\\" PANEL_CLSID_TEXT
 #define APPROVED_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved"
 
+// WebView2 folder view
+#define WEBVIEW2_CLSID_TEXT L"{9F8E7D6C-5B4A-3210-9876-543210FEDCBA}"
+#define WEBVIEW2_CLSID_KEY L"Software\\Classes\\CLSID\\" WEBVIEW2_CLSID_TEXT
+
 #define INI_SECTION L"HelloFolder"
 
 // desktop.ini:  [HelloFolder]  Mode=Full | Default | Custom

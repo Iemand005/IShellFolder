@@ -12,8 +12,8 @@
 #endif
 
 static const WCHAR* TITLE = L"Shell View Manager";
-enum { ID_INSTALL = 100, ID_UNINSTALL, ID_ENABLE, ID_DISABLE, ID_MODE, ID_FULL, ID_PANE = 200 };
-static HWND g_main, g_status, g_drop, g_mode, g_enable, g_full, g_panes[PANE_COUNT];
+enum { ID_INSTALL = 100, ID_UNINSTALL, ID_ENABLE, ID_DISABLE, ID_MODE, ID_FULL, ID_VIEW, ID_PANE = 200 };
+static HWND g_main, g_status, g_drop, g_view, g_mode, g_enable, g_full, g_panes[PANE_COUNT];
 static bool g_custom[PANE_COUNT];   // remembered Custom choices
 static HFONT g_font;
 
@@ -30,7 +30,10 @@ static bool RegKeyExists(HKEY root, PCWSTR key) {
     RegCloseKey(k);
     return true;
 }
-static bool IsInstalled() { return RegKeyExists(HKEY_LOCAL_MACHINE, CLSID_KEY); }
+static PCWSTR CurrentClsidKey() { return ComboBox_GetCurSel(g_view) == 1 ? WEBVIEW2_CLSID_KEY : CLSID_KEY; }
+static PCWSTR CurrentClsidText() { return ComboBox_GetCurSel(g_view) == 1 ? WEBVIEW2_CLSID_TEXT : CLSID_TEXT; }
+static bool IsWebView2View() { return ComboBox_GetCurSel(g_view) == 1; }
+static bool IsInstalled() { return RegKeyExists(HKEY_LOCAL_MACHINE, CurrentClsidKey()); }
 static bool IsPanelInstalled() { return RegKeyExists(HKEY_LOCAL_MACHINE, PANEL_KEY); }
 static void UpdateStatus() {
     SetWindowTextW(g_status, IsInstalled() ? L"Extension: installed" : L"Extension: NOT installed");
@@ -60,23 +63,33 @@ static bool DoInstall() {
     std::wstring dir = InstallDir();
     std::wstring srcFolder = std::wstring(self) + L"\\HelloFolder.dll";
     std::wstring srcPanel = std::wstring(self) + L"\\HelloPanel.dll";
+    std::wstring srcWebView2 = std::wstring(self) + L"\\WebView2Folder.dll";
+    std::wstring srcLoader = std::wstring(self) + L"\\WebView2Loader.dll";
     std::wstring dstFolder = dir + L"\\HelloFolder.dll";
     std::wstring dstPanel = dir + L"\\HelloPanel.dll";
-    if (!PathFileExistsW(srcFolder.c_str()) || !PathFileExistsW(srcPanel.c_str())) return false;
+    std::wstring dstWebView2 = dir + L"\\WebView2Folder.dll";
+    std::wstring dstLoader = dir + L"\\WebView2Loader.dll";
+    if (!PathFileExistsW(srcFolder.c_str()) || !PathFileExistsW(srcPanel.c_str())
+        || !PathFileExistsW(srcWebView2.c_str()) || !PathFileExistsW(srcLoader.c_str())) return false;
     CreateDirectoryW(dir.c_str(), nullptr);
     RetireDll(dstFolder);
     RetireDll(dstPanel);
+    RetireDll(dstWebView2);
+    RetireDll(dstLoader);
     return CopyFileW(srcFolder.c_str(), dstFolder.c_str(), FALSE)
         && CopyFileW(srcPanel.c_str(), dstPanel.c_str(), FALSE)
+        && CopyFileW(srcWebView2.c_str(), dstWebView2.c_str(), FALSE)
+        && CopyFileW(srcLoader.c_str(), dstLoader.c_str(), FALSE)
         && CallDll(dstFolder, "DllRegisterServer")
-        && CallDll(dstPanel, "DllRegisterServer");
+        && CallDll(dstPanel, "DllRegisterServer")
+        && CallDll(dstWebView2, "DllRegisterServer");
 }
 static bool DelTree(PCWSTR key) {
     LSTATUS s = RegDeleteTreeW(HKEY_LOCAL_MACHINE, key);
     return s == ERROR_SUCCESS || s == ERROR_FILE_NOT_FOUND;
 }
 static bool DoUninstall() {
-    bool ok = DelTree(CLSID_KEY) && DelTree(PANEL_KEY) && DelTree(PROVIDER_KEY) && DelTree(PANEL_NAMESPACE_KEY);
+    bool ok = DelTree(CLSID_KEY) && DelTree(WEBVIEW2_CLSID_KEY) && DelTree(PANEL_KEY) && DelTree(PROVIDER_KEY) && DelTree(PANEL_NAMESPACE_KEY);
     HKEY k;
     if (!RegOpenKeyExW(HKEY_LOCAL_MACHINE, APPROVED_KEY, 0, KEY_SET_VALUE | KEY_WOW64_64KEY, &k)) {
         RegDeleteValueW(k, PANEL_CLSID_TEXT);
@@ -84,11 +97,14 @@ static bool DoUninstall() {
     }
     RetireDll(InstallDir() + L"\\HelloFolder.dll");
     RetireDll(InstallDir() + L"\\HelloPanel.dll");
+    RetireDll(InstallDir() + L"\\WebView2Folder.dll");
+    RetireDll(InstallDir() + L"\\WebView2Loader.dll");
     return ok;
 }
 static void RunElevated(const WCHAR* arg) {
     // Remove any old per-user registration, which would override the new one
     RegDeleteTreeW(HKEY_CURRENT_USER, CLSID_KEY);
+    RegDeleteTreeW(HKEY_CURRENT_USER, WEBVIEW2_CLSID_KEY);
     WCHAR self[MAX_PATH];
     GetModuleFileNameW(nullptr, self, MAX_PATH);
     SHELLEXECUTEINFOW si = { sizeof(si) };
@@ -139,7 +155,7 @@ static void SplitPath(const std::wstring& p, std::wstring& parent, std::wstring&
 static bool IsOurIni(const std::wstring& ini) {
     WCHAR clsid[64];
     GetPrivateProfileStringW(L".ShellClassInfo", L"CLSID", L"", clsid, 64, ini.c_str());
-    return !lstrcmpiW(clsid, CLSID_TEXT);
+    return !lstrcmpiW(clsid, CLSID_TEXT) || !lstrcmpiW(clsid, WEBVIEW2_CLSID_TEXT);
 }
 static std::wstring Apply(std::wstring folder) {
     folder = TrimPath(folder);
@@ -202,13 +218,15 @@ static std::wstring Apply(std::wstring folder) {
     if (!IsInstalled()) return L"Install the extension first.";
     DWORD a = GetFileAttributesW(folder.c_str());
     if (iniExists) SetFileAttributesW(ini.c_str(), FILE_ATTRIBUTE_NORMAL);
-    const WCHAR* modes[] = { L"Full", L"Default", L"Custom" };
-    int m = ComboBox_GetCurSel(g_mode);
-    bool ok = WritePrivateProfileStringW(L".ShellClassInfo", L"CLSID", CLSID_TEXT, ini.c_str())
-           && WritePrivateProfileStringW(INI_SECTION, L"Mode", modes[m], ini.c_str());
-    if (ok && m == 2)
-        for (int i = 0; i < PANE_COUNT; i++)
-            WritePrivateProfileStringW(INI_SECTION, PANES[i].key, g_custom[i] ? L"1" : L"0", ini.c_str());
+    bool ok = WritePrivateProfileStringW(L".ShellClassInfo", L"CLSID", CurrentClsidText(), ini.c_str());
+    if (ok && !IsWebView2View()) {
+        const WCHAR* modes[] = { L"Full", L"Default", L"Custom" };
+        int m = ComboBox_GetCurSel(g_mode);
+        ok = WritePrivateProfileStringW(INI_SECTION, L"Mode", modes[m], ini.c_str());
+        if (ok && m == 2)
+            for (int i = 0; i < PANE_COUNT; i++)
+                WritePrivateProfileStringW(INI_SECTION, PANES[i].key, g_custom[i] ? L"1" : L"0", ini.c_str());
+    }
     SetFileAttributesW(ini.c_str(), FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
     if (!ok) return L"Could not write desktop.ini: " + folder;
     SetFileAttributesW(folder.c_str(), a | FILE_ATTRIBUTE_READONLY);
@@ -218,12 +236,15 @@ static std::wstring Apply(std::wstring folder) {
 
 // ---------- UI ----------
 static void SyncPanes() {
-    bool full = Button_GetCheck(g_full) == BST_CHECKED;
-    EnableWindow(g_mode, !full);
+    bool webview = IsWebView2View();
+    if (webview) Button_SetCheck(g_full, BST_UNCHECKED);
+    bool full = !webview && Button_GetCheck(g_full) == BST_CHECKED;
+    EnableWindow(g_full, !webview);
+    EnableWindow(g_mode, !webview && !full);
     int m = ComboBox_GetCurSel(g_mode);
     for (int i = 0; i < PANE_COUNT; i++) {
-        EnableWindow(g_panes[i], !full && m == 2);
-        Button_SetCheck(g_panes[i], (m == 1 || (m == 2 && g_custom[i])) ? BST_CHECKED : BST_UNCHECKED);
+        EnableWindow(g_panes[i], !webview && !full && m == 2);
+        Button_SetCheck(g_panes[i], (!webview && (m == 1 || (m == 2 && g_custom[i]))) ? BST_CHECKED : BST_UNCHECKED);
     }
 }
 static HWND Make(const WCHAR* cls, const WCHAR* text, DWORD style, int x, int y, int w, int h, int id) {
@@ -240,20 +261,25 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         g_status = Make(L"STATIC", L"", 0, 16, 18, 180, 20, 0);
         Make(L"BUTTON", L"Install", WS_TABSTOP, 210, 12, 90, 28, ID_INSTALL);
         Make(L"BUTTON", L"Uninstall", WS_TABSTOP, 308, 12, 90, 28, ID_UNINSTALL);
-        g_drop = Make(L"STATIC", L"Drop folders here", SS_CENTER | SS_CENTERIMAGE | WS_BORDER, 16, 52, 382, 90, 0);
-        g_enable = Make(L"BUTTON", L"Enable view", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 16, 154, 110, 22, ID_ENABLE);
-        Make(L"BUTTON", L"Disable view", BS_AUTORADIOBUTTON, 136, 154, 110, 22, ID_DISABLE);
+        Make(L"STATIC", L"View:", 0, 16, 48, 40, 20, 0);
+        g_view = Make(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 60, 44, 130, 120, ID_VIEW);
+        ComboBox_AddString(g_view, L"Hello Folder");
+        ComboBox_AddString(g_view, L"WebView2 Folder");
+        ComboBox_SetCurSel(g_view, 0);
+        g_drop = Make(L"STATIC", L"Drop folders here", SS_CENTER | SS_CENTERIMAGE | WS_BORDER, 16, 76, 382, 90, 0);
+        g_enable = Make(L"BUTTON", L"Enable view", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 16, 178, 110, 22, ID_ENABLE);
+        Make(L"BUTTON", L"Disable view", BS_AUTORADIOBUTTON, 136, 178, 110, 22, ID_DISABLE);
         Button_SetCheck(g_enable, BST_CHECKED);
-        Make(L"STATIC", L"Mode:", WS_GROUP, 16, 190, 40, 20, 0);
-        g_mode = Make(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 60, 186, 130, 120, ID_MODE);
+        Make(L"STATIC", L"Mode:", WS_GROUP, 16, 214, 40, 20, 0);
+        g_mode = Make(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 60, 210, 130, 120, ID_MODE);
         for (const WCHAR* m : { L"Full", L"Default", L"Custom" }) ComboBox_AddString(g_mode, m);
         ComboBox_SetCurSel(g_mode, 0);
-        g_full = Make(L"BUTTON", L"Full Explorer takeover", BS_AUTOCHECKBOX | WS_TABSTOP, 210, 186, 190, 22, ID_FULL);
-        Make(L"STATIC", L"Checked = show (editable in Custom mode)", 0, 16, 220, 380, 18, 0);
+        g_full = Make(L"BUTTON", L"Full Explorer takeover", BS_AUTOCHECKBOX | WS_TABSTOP, 210, 210, 190, 22, ID_FULL);
+        Make(L"STATIC", L"Checked = show (editable in Custom mode)", 0, 16, 244, 380, 18, 0);
         for (int i = 0; i < PANE_COUNT; i++) {
             g_custom[i] = true;
             g_panes[i] = Make(L"BUTTON", PANES[i].label, BS_AUTOCHECKBOX | WS_TABSTOP,
-                16 + (i % 2) * 196, 244 + (i / 2) * 26, 188, 22, ID_PANE + i);
+                16 + (i % 2) * 196, 268 + (i / 2) * 26, 188, 22, ID_PANE + i);
         }
         SyncPanes();
         UpdateStatus();
@@ -263,6 +289,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         int id = LOWORD(wp);
         if (id == ID_INSTALL && HIWORD(wp) == BN_CLICKED) RunElevated(L"/install");
         else if (id == ID_UNINSTALL && HIWORD(wp) == BN_CLICKED) RunElevated(L"/uninstall");
+        else if (id == ID_VIEW && HIWORD(wp) == CBN_SELCHANGE) { SyncPanes(); UpdateStatus(); }
         else if (id == ID_MODE && HIWORD(wp) == CBN_SELCHANGE) SyncPanes();
         else if (id == ID_FULL && HIWORD(wp) == BN_CLICKED) SyncPanes();
         else if (id >= ID_PANE && id < ID_PANE + PANE_COUNT)
@@ -301,7 +328,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmd, int show) {
     wc.lpszClassName = L"ShellViewManager";
     RegisterClassW(&wc);
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    RECT r = { 0, 0, 414, 388 };
+    RECT r = { 0, 0, 414, 412 };
     AdjustWindowRect(&r, style, FALSE);
     HWND w = CreateWindowExW(0, wc.lpszClassName, TITLE, style, CW_USEDEFAULT, CW_USEDEFAULT,
         r.right - r.left, r.bottom - r.top, nullptr, nullptr, inst, nullptr);
