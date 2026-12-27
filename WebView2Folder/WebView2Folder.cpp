@@ -92,6 +92,7 @@ class WebView2View : public IShellView, public IFolderView {
                                 m_controller->get_CoreWebView2(&wv);
                                 m_webview = wv;
                                 m_controller->put_IsVisible(TRUE);
+                                if (m_webview) m_webview->put_AreDevToolsEnabled(TRUE);
                                 ResizeView();
                                 std::wstring url = ComputeIndexUrl();
                                 Log(L"index url=" + (url.empty() ? std::wstring(L"<none>") : url));
