@@ -74,7 +74,12 @@ class WebView2View : public IShellView, public IFolderView {
     }
     void InitWebView(HWND hwnd) {
         Log(L"InitWebView hwnd=" + std::to_wstring((long long)(LONG_PTR)hwnd));
-        HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, nullptr, nullptr,
+        WCHAR userData[MAX_PATH] = {};
+        DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", userData, MAX_PATH);
+        if (n && n < MAX_PATH) PathAppendW(userData, L"WebView2Folder");
+        CreateDirectoryW(userData, nullptr);
+        Log(L"userData=" + std::wstring(userData));
+        HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, userData[0] ? userData : nullptr, nullptr,
             Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
                 [this, hwnd](HRESULT r, ICoreWebView2Environment* env) -> HRESULT {
                     Log(L"env callback hr=" + std::to_wstring(r));
