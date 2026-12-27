@@ -53,17 +53,38 @@ class WebView2View : public IShellView, public IFolderView {
         return DefWindowProcW(h, msg, wp, lp);
     }
 
+    void Log(const std::wstring& msg) {
+        WCHAR path[MAX_PATH];
+        GetTempPathW(MAX_PATH, path);
+        PathAppendW(path, L"WebView2Folder.log");
+        HANDLE f = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return;
+        std::wstring line = msg + L"\r\n";
+        DWORD w; WriteFile(f, line.c_str(), (DWORD)(line.size() * sizeof(WCHAR)), &w, nullptr);
+        CloseHandle(f);
+        OutputDebugStringW(line.c_str());
+    }
+    void ShowError(const std::wstring& msg) {
+        if (!m_hwnd) return;
+        HWND lbl = CreateWindowExW(0, L"STATIC", msg.c_str(),
+            WS_CHILD | WS_VISIBLE | SS_CENTER | SS_CENTERIMAGE,
+            0, 0, 0, 0, m_hwnd, (HMENU)2, g_inst, nullptr);
+        (void)lbl;
+    }
     void InitWebView(HWND hwnd) {
+        Log(L"InitWebView hwnd=" + std::to_wstring((long long)(LONG_PTR)hwnd));
         HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, nullptr, nullptr,
             Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
                 [this, hwnd](HRESULT r, ICoreWebView2Environment* env) -> HRESULT {
-                    if (FAILED(r) || !env) return r;
+                    Log(L"env callback hr=" + std::to_wstring(r));
+                    if (FAILED(r) || !env) { ShowError(L"WebView2 runtime not found or env failed"); return r; }
                     m_env = env;
                     m_env->AddRef();
-                    return m_env->CreateCoreWebView2Controller(hwnd,
+                    HRESULT hr2 = m_env->CreateCoreWebView2Controller(hwnd,
                         Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                             [this](HRESULT r2, ICoreWebView2Controller* controller) -> HRESULT {
-                                if (FAILED(r2) || !controller) return r2;
+                                Log(L"controller callback hr=" + std::to_wstring(r2));
+                                if (FAILED(r2) || !controller) { ShowError(L"WebView2 controller failed"); return r2; }
                                 m_controller = controller;
                                 m_controller->AddRef();
                                 ICoreWebView2* wv = nullptr;
@@ -71,12 +92,15 @@ class WebView2View : public IShellView, public IFolderView {
                                 m_webview = wv;
                                 ResizeView();
                                 std::wstring url = ComputeIndexUrl();
-                                if (!url.empty() && m_webview)
-                                    m_webview->Navigate(url.c_str());
+                                Log(L"index url=" + (url.empty() ? std::wstring(L"<none>") : url));
+                                if (!url.empty() && m_webview) m_webview->Navigate(url.c_str());
                                 return S_OK;
                             }).Get());
+                    Log(L"CreateCoreWebView2Controller hr=" + std::to_wstring(hr2));
+                    return hr2;
                 }).Get());
-        if (FAILED(hr)) { /* no view; leave window blank */ }
+        Log(L"CreateCoreWebView2EnvironmentWithOptions hr=" + std::to_wstring(hr));
+        if (FAILED(hr)) ShowError(L"WebView2 env call failed");
     }
 
     void Resize(int w, int h) {
@@ -190,6 +214,7 @@ public:
 
         m_browser = browser;
         m_browser->AddRef();
+        Log(L"CreateViewWindow");
         m_hwnd = CreateWindowExW(0, WNDCLASS_NAME, L"",
             WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
             rc->left, rc->top, rc->right - rc->left, rc->bottom - rc->top,
