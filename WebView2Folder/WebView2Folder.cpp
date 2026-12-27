@@ -3,9 +3,11 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <shlwapi.h>
+#include <wininet.h>
 #include <wrl.h>
 #include <WebView2.h>
 #include <new>
+#include <string>
 
 #define CLSID_TEXT L"{9F8E7D6C-5B4A-3210-9876-543210FEDCBA}"
 #define CLSID_KEY L"Software\\Classes\\CLSID\\" CLSID_TEXT
