@@ -39,7 +39,7 @@ static void UpdateStatus() {
     SetWindowTextW(g_status, IsInstalled() ? L"Extension: installed" : L"Extension: NOT installed");
 }
 
-// ---------- elevated work ----------
+// elevated work
 static bool CallDll(const std::wstring& path, const char* name) {
     HMODULE dll = LoadLibraryW(path.c_str());
     if (!dll) return false;
@@ -110,7 +110,7 @@ static void RunElevated(const WCHAR* arg) {
     else Msg(L"Done. If Explorer already had the old DLL loaded, restart Explorer.");
 }
 
-// ---------- folder work ----------
+//  folder work 
 static bool IsProtected(const std::wstring& p) {
     if (PathIsRootW(p.c_str())) return true;
     WCHAR win[MAX_PATH];
@@ -234,7 +234,7 @@ static void RestartExplorer() {
     ShellExecuteW(nullptr, L"open", L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
 }
 
-// ---------- UI ----------
+//  UI 
 static void SyncPanes() {
     bool webview = IsWebView2View();
     if (webview) Button_SetCheck(g_full, BST_UNCHECKED);
