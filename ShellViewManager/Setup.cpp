@@ -333,13 +333,14 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmd, int show) {
     std::wstring arg;
+    std::wstring rest;
     if (cmd && *cmd) {
         while (*cmd == L' ') cmd++;
         size_t end = 0;
         while (cmd[end] && cmd[end] != L' ') end++;
         arg = std::wstring(cmd, cmd + end);
         while (cmd[end] == L' ') end++;
-        std::wstring rest = (end < (size_t)(-1)) ? std::wstring(cmd + end) : L"";
+        rest = (end < (size_t)(-1)) ? std::wstring(cmd + end) : L"";
     }
     if (arg == L"/install") {
         std::wstring dllPath = rest.empty() ? L"" : rest;
