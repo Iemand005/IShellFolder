@@ -34,6 +34,7 @@
       <UACExecutionLevel>AsInvoker</UACExecutionLevel>
       <ManifestFile>ShellViewManager.manifest</ManifestFile>
     </Link>
+    <Manifest><AdditionalManifestFiles>ShellViewManager.manifest %(AdditionalManifestFiles)</AdditionalManifestFiles></Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Setup.cpp" />
