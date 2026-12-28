@@ -49,17 +49,18 @@ static bool CallDll(const std::wstring& path, const char* name) {
     FreeLibrary(dll);
     return ok;
 }
-// Register a DLL by loading it and calling DllRegisterServer
+
 static bool RegisterDllServer(const std::wstring& dllPath) {
     return CallDll(dllPath, "DllRegisterServer");
 }
-// A loaded DLL cannot be overwritten, but it can be renamed out of the way
+
 static void RetireDll(const std::wstring& dll) {
     if (!PathFileExistsW(dll.c_str()) || DeleteFileW(dll.c_str())) return;
     std::wstring old = dll + L"." + std::to_wstring(GetTickCount()) + L".old";
     if (MoveFileExW(dll.c_str(), old.c_str(), 0))
         MoveFileExW(old.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
 }
+
 static bool DoInstall(const std::wstring& dllPath) {
     WCHAR self[MAX_PATH];
     GetModuleFileNameW(nullptr, self, MAX_PATH);
@@ -90,7 +91,14 @@ static bool DoUninstall(const std::wstring& dllPath) {
         RegDeleteValueW(k, PANEL_CLSID_TEXT);
         RegCloseKey(k);
     }
-    RetireDll(InstallDir() + L"\\" + PathFindFileNameW(dllPath.c_str()));
+    if (!dllPath.empty()) {
+        RetireDll(InstallDir() + L"\\" + PathFindFileNameW(dllPath.c_str()));
+    } else {
+        RetireDll(InstallDir() + L"\\HelloFolder.dll");
+        RetireDll(InstallDir() + L"\\HelloPanel.dll");
+        RetireDll(InstallDir() + L"\\WebView2Folder.dll");
+        RetireDll(InstallDir() + L"\\WebView2Loader.dll");
+    }
     return ok;
 }
 static void RunElevated(const WCHAR* arg) {
