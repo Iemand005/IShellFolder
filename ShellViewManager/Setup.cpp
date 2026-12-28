@@ -65,12 +65,19 @@ static bool DoInstall(const std::wstring& dllPath) {
     GetModuleFileNameW(nullptr, self, MAX_PATH);
     PathRemoveFileSpecW(self);
     std::wstring dir = InstallDir();
-    std::wstring dstPath = dir + L"\\" + PathFindFileNameW(dllPath.c_str());
-    if (!PathFileExistsW(dllPath.c_str())) return false;
+    std::wstring srcDll, dstDll;
+    if (!dllPath.empty()) {
+        srcDll = dllPath;
+        dstDll = dir + L"\\" + PathFindFileNameW(dllPath.c_str());
+    } else {
+        srcDll = std::wstring(self) + L"\\HelloFolder.dll";
+        dstDll = dir + L"\\HelloFolder.dll";
+    }
+    if (!PathFileExistsW(srcDll.c_str())) return false;
     CreateDirectoryW(dir.c_str(), nullptr);
-    RetireDll(dstPath);
-    return CopyFileW(dllPath.c_str(), dstPath.c_str(), FALSE)
-        && RegisterDllServer(dstPath);
+    RetireDll(dstDll);
+    return CopyFileW(srcDll.c_str(), dstDll.c_str(), FALSE)
+        && RegisterDllServer(dstDll);
 }
 static bool DelTree(PCWSTR key) {
     LSTATUS s = RegDeleteTreeW(HKEY_LOCAL_MACHINE, key);
