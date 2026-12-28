@@ -125,7 +125,6 @@ static void RunElevated(const WCHAR* arg) {
     else Msg(L"Done. If Explorer already had the old DLL loaded, restart Explorer.");
 }
 
-//  folder work 
 static bool IsProtected(const std::wstring& p) {
     if (PathIsRootW(p.c_str())) return true;
     WCHAR win[MAX_PATH];
