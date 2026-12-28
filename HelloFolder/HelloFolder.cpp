@@ -6,14 +6,13 @@
 #include "../Common.h"
 
 // {7B1E4C2A-9D3F-4E8B-A6C1-5F0D2B8E9A47}
-static const CLSID CLSID_Hello =
-    {0x7B1E4C2A,0x9D3F,0x4E8B,{0xA6,0xC1,0x5F,0x0D,0x2B,0x8E,0x9A,0x47}};
+static const CLSID CLSID_Hello = {0x7B1E4C2A,0x9D3F,0x4E8B,{0xA6,0xC1,0x5F,0x0D,0x2B,0x8E,0x9A,0x47}};
 #define WNDCLASS_NAME L"HelloFolderView"
 
 static HINSTANCE g_inst;
 static LONG g_objects;
 
-// ---------------- The view: owns the window in the folder area ----------------
+// The view owns the window in the folder area
 class HelloView : public IShellView, public IFolderView {
     LONG m_ref = 1;
     HWND m_hwnd = nullptr;
