@@ -145,12 +145,12 @@ public:
     IFACEMETHODIMP GetItemObject(UINT, REFIID, void** ppv) { *ppv = nullptr; return E_NOINTERFACE; }
 };
 
-// Exported for HelloPanel.dll: the DirectUI page embeds this Win32 view window.
+// Exported other apps to host Win32 window in this folder view 
 extern "C" HWND WINAPI HelloFolderCreateViewWindow(HWND parent) {
     return HelloView::CreateStandalone(parent);
 }
 
-// ---------------- The folder: has no items, just hands out the view ----------------
+// The folder has no items, just hands out the view
 class HelloFolder : public IShellFolder, public IPersistFolder2, public IExplorerPaneVisibility {
     LONG m_ref = 1;
     PIDLIST_ABSOLUTE m_pidl = nullptr;
@@ -234,7 +234,6 @@ public:
     IFACEMETHODIMP SetNameOf(HWND, PCUITEMID_CHILD, LPCWSTR, SHGDNF, PITEMID_CHILD*) { return E_NOTIMPL; }
 };
 
-// ---------------- COM plumbing ----------------
 class Factory : public IClassFactory {
 public:
     IFACEMETHODIMP QueryInterface(REFIID riid, void** ppv) {
