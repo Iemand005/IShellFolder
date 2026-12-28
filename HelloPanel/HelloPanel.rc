@@ -1,5 +1,0 @@
-#include <windows.h>
-#include "resource.h"
-
-IDR_PAGEDEF  XMLFILE "pages.xml"
-IDR_MAINPAGE UIFILE  "main.ui.xml"
