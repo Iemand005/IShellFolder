@@ -14,7 +14,7 @@
   <PropertyGroup><OutDir>$(SolutionDir)bin\</OutDir><IntDir>$(SolutionDir)obj\Install\</IntDir><TargetName>ShellViewManager</TargetName></PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile><WarningLevel>Level3</WarningLevel><RuntimeLibrary>MultiThreaded</RuntimeLibrary></ClCompile>
-    <Link><AdditionalDependencies>shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies><SubSystem>Windows</SubSystem><UACExecutionLevel>AsInvoker</UACExecutionLevel></Link>
+    <Link><AdditionalDependencies>shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies><SubSystem>Windows</SubSystem><UACExecutionLevel>AsInvoker</UACExecutionLevel><ManifestFile>ShellViewManager.manifest</ManifestFile></Link>
   </ItemDefinitionGroup>
   <ItemGroup><ClCompile Include="Setup.cpp" /></ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

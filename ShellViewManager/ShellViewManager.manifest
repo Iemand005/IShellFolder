@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <assemblyIdentity version="1.0.0.0" name="ShellViewManager"/>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+      </requestedExecutionLevel>
+    </security>
+  </trustInfo>
+  <compatibility xmlns="urn:schemas-microsoft-com:asm.v3">
+    <application>
+      <dpiAware>true</dpiAware>
+    </application>
+  </compatibility>
+</assembly>
